@@ -1,7 +1,7 @@
 # Tiny Tapeout project information
 project:
   title:        "caja_fuerte_digital_con_registro_de_acceso"      # Project title
-  author:       "Aarón Vazquez, Erik Calva, Cristobal Martínez, Angel Solis"      # Your name
+  author:       "Aarón Vazquez, Erik Calva, Cristobal Martínez, Angel Solis, Andrea Galvez"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "4-hex-digit digital safe with 3-attempt lockout, live PIN programming, 4-entry access log, and 4-digit multiplexed 7-segment output."      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
