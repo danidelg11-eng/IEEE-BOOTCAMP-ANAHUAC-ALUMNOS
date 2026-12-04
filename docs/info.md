@@ -1,20 +1,46 @@
-<!---
-
-This file is used to generate your project datasheet. Please fill in the information below and delete any unused
-sections.
-
-You can also include images in this folder and reference them in the markdown. Each image must be less than
-512 kb in size, and the combined size of all images must be less than 1 MB.
--->
-
 ## How it works
 
-This design implements a 24-hour digital clock, perpetual calendar (2000–2099), and programmable alarm using native BCD counters. A 24-bit prescaler divides the 10 MHz system clock down to 1 Hz, driving cascaded seconds, minutes, hours, days, months, and years registers. Combinational logic detects leap years by checking the BCD year digits for divisibility by 4 (`is_leap` on `uio_out[7]`), automatically adjusting February between 28 and 29 days while enforcing 30- and 31-day month limits. When `alarm_en` (`ui_in[6]`) is high and the current time matches the stored alarm time at second `00`, `alarm_ring` (`uio_out[6]`) latches high until `alarm_en` is cleared. A 6:1 time-division multiplexer drives six 7-segment digits (`uio_out[5:0]`) over a shared segment bus (`uo_out[7:0]`), allowing `view_mode` (`ui_in[1:0]`) to switch between Time (`HH.MM.SS`), Date (`DD.MM.AA`), and Alarm (`AL HH.MM`) views.
+Calendario perpetuo síncrono que lleva la fecha **DD/MM/AAAA** en BCD (un registro de 4 bits por dígito, igual que los contadores 74LS74 del diseño TTL original).
+
+- **Días:** cuentan de 01 hasta el último día del mes (28, 29, 30 o 31) y regresan a 01, generando el acarreo al mes.
+- **Meses:** cuentan de 01 a 12 y regresan a 01, generando el acarreo al año. Un clasificador decodifica `ES_FEB`, `ES_30` (abril, junio, septiembre, noviembre) y `ES_31`.
+- **Años:** cuatro décadas BCD en cascada, de 0000 a 9999.
+- **Bisiesto:** regla gregoriana completa (divisible entre 4, excepto los siglos que no son divisibles entre 400). Para las dos cifras se usa la ecuación `BIS = /U0 · (D0 XNOR U1)`.
+
+El diseño es completamente síncrono (un solo reloj, sin reinicios asíncronos generados por lógica). Las entradas pasan por sincronizadores de 2 flip-flops. Los botones de ajuste se muestrean cada 16 ciclos de reloj (16 ms a 1 kHz), lo que funciona como antirrebote, y cada pulsación cuenta una sola vez.
+
+Los ajustes manuales no generan acarreo: el botón de día da la vuelta 31 → 01 sin cambiar el mes y el de mes da la vuelta 12 → 01 sin cambiar el año. Si después de un ajuste el día queda fuera de rango (por ejemplo, 31 y se cambia a febrero), se corrige solo al último día válido del mes.
+
+Al aplicar reset la fecha es **01/01/2026**.
+
+### Entradas
+
+| Pin | Señal | Función |
+|---|---|---|
+| ui[0] | DIA_TICK | Flanco de subida = avanza un día (conectar al acarreo de 23:59:59 → 00:00:00 del reloj) |
+| ui[1] | BTN_DIA | Ajuste +1 día |
+| ui[2] | BTN_MES | Ajuste +1 mes |
+| ui[3] | BTN_ANIO | Ajuste +1 año |
+| ui[5:4] | SEL | Selecciona qué se ve en uo_out |
+| ui[6] | DEMO | 1 = avance automático rápido (un día cada 16 ciclos) |
+
+### Salidas
+
+| SEL | uo_out[7:4] | uo_out[3:0] |
+|---|---|---|
+| 00 | decenas de día | unidades de día |
+| 01 | decenas de mes | unidades de mes |
+| 10 | decenas de año | unidades de año |
+| 11 | millares de año | centenas de año |
+
+`uio[0]` BIS, `uio[1]` ES_FEB, `uio[2]` ES_30, `uio[3]` ES_31, `uio[4]` FIN_MES (hoy es el último día del mes), `uio[5]` FIN_ANIO (hoy es 31 de diciembre).
 
 ## How to test
 
-Assert and release `rst_n` to initialize the clock to `00:00:00`, the date to `01.01.26`, and the default alarm to `AL 07.00`. Enable `fast_sim` (`ui_in[7] = 1`) to accelerate the 1 Hz tick to once every 16 clock cycles for rapid simulation, and toggle `view_mode` (`ui_in[1:0]`) across `00`, `01`, and `10` to verify the multiplexed outputs. To adjust values manually, set `edit_en` (`ui_in[2] = 1`), select a field with `field_sel` (`ui_in[4:3]`), and pulse `inc_btn` (`ui_in[5]`). Finally, verify leap-year rollover from `28.02.28` to `29.02.28` (`uio_out[7] = 1`) and confirm that `uio_out[6]` asserts high when the clock reaches the armed alarm time.
+1. Aplicar reloj de 1 kHz y dar reset: con SEL = 00, 01, 10 y 11 se lee 0x01, 0x01, 0x26 y 0x20 (01/01/2026).
+2. Dar pulsos en DIA_TICK y comprobar que la fecha avanza; o poner DEMO = 1 para verla avanzar rápido.
+3. Usar BTN_DIA, BTN_MES y BTN_ANIO para fijar una fecha, por ejemplo 28/02/2028, y comprobar que sigue el 29/02 (bisiesto).
 
 ## External hardware
 
-Connect a 6-digit common-cathode 7-segment display with `uo_out[7:0]` wired to segments `DP` and `G`–`A` through current-limiting resistors, and `uio_out[5:0]` connected to the digit cathodes via NPN transistors or a ULN2003 driver array. Control inputs require slide switches on `ui_in[4:0]` and `ui_in[7:6]`, along with a debounced pushbutton on `ui_in[5]` (`inc_btn`). Connect an active buzzer or LED to `uio_out[6]` for the alarm output and an indicator LED to `uio_out[7]` to display leap-year status.
+Opcional: 4 botones y decodificadores BCD a 7 segmentos (74LS47 + displays de ánodo común) en uo_out, igual que en la simulación de Proteus.
