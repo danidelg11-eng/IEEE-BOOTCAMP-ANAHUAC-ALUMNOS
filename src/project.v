@@ -10,9 +10,9 @@ module tt_um_candado_digital_8bits (
     input  wire       clk,
     input  wire       rst_n
 );
-
     // 100 000 ciclos de estabilidad equivalen a 10 ms con clk de 10 MHz.
     localparam [16:0] ULTIMA_CUENTA = 17'd99_999;
+    localparam [16:0] ULTIMA_CUENTA_DEMO = 17'd3;
 
     reg [7:0] x_meta;
     reg [7:0] x_sync;
@@ -20,6 +20,8 @@ module tt_um_candado_digital_8bits (
     reg [1:0] botones_sync;
     reg [1:0] botones_filtrados;
     reg [1:0] botones_previos;
+    reg demo_meta;
+    reg demo_sync;
     reg [7:0] K;
     reg Q2, Q1, Q0;
     reg [6:0] segmentos;
@@ -37,16 +39,21 @@ module tt_um_candado_digital_8bits (
             botones_meta    <= 2'b00;
             botones_sync    <= 2'b00;
             botones_previos <= 2'b00;
+            demo_meta       <= 1'b0;
+            demo_sync       <= 1'b0;
         end else begin
             x_meta          <= ui_in;
             x_sync          <= x_meta;
             botones_meta    <= uio_in[1:0];
             botones_sync    <= botones_meta;
             botones_previos <= botones_filtrados;
+            demo_meta       <= uio_in[5];
+            demo_sync       <= demo_meta;
         end
     end
 
-    // Filtra cada boton de forma independiente. Ambos estan en 1 al presionar.
+    // Filtra cada boton por separado. UIO_IN[5] selecciona 4 ciclos para el visor.
+    // Cambiar el modo con ambos botones en reposo.
     genvar boton;
     generate
         for (boton = 0; boton < 2; boton = boton + 1) begin : antirrebote
@@ -58,7 +65,8 @@ module tt_um_candado_digital_8bits (
                     botones_filtrados[boton] <= 1'b0;
                 end else if (botones_sync[boton] == botones_filtrados[boton]) begin
                     cuenta <= 17'd0;
-                end else if (cuenta == ULTIMA_CUENTA) begin
+                end else if ((cuenta == ULTIMA_CUENTA) ||
+                             (demo_sync && cuenta >= ULTIMA_CUENTA_DEMO)) begin
                     cuenta <= 17'd0;
                     botones_filtrados[boton] <= botones_sync[boton];
                 end else begin
@@ -102,8 +110,7 @@ module tt_um_candado_digital_8bits (
     assign uio_out = {3'b000, alarma, ~Q2, Q2, 2'b00};
     assign uio_oe  = 8'b00011100;                     // Solo uio[4:2] son salidas
 
-    wire _unused = &{1'b0, uio_in[7:2]};
-
+    wire _unused = &{1'b0, uio_in[7:6], uio_in[4:2]};
 endmodule
 
 `default_nettype wire
